@@ -35,9 +35,11 @@ small{color:var(--mut)}
 <h1>HVAC Calculator</h1>
 <div>คำนวณโหลดความเย็น ขนาดท่อลม และเลือกหัวจ่ายลม</div>
 <label style="max-width:220px;margin-top:10px">ระบบหน่วย<select id="unit"><option value="si">SI (เมตริก)</option><option value="ip">Imperial (IP)</option></select></label>
+<button id="xl">Export เป็น Excel</button> <small id="xlm"></small>
 <nav><a href="#load">โหลดความเย็น</a><a href="#duct">ท่อลม</a><a href="#outlet">หัวจ่ายและกริล</a><a href="#ref">ตารางอ้างอิง</a></nav>
 
 <div id="load">
+<section><h2>ประมาณโหลดแบบง่าย (BTU/h ต่อพื้นที่)</h2><div class="g" id="f0"></div><div id="r0"></div><button id="send0">ส่งปริมาณลมไปหน้าท่อลมและหัวจ่าย</button></section>
 <section><h2>ห้องและสภาวะออกแบบ</h2><div class="g" id="f1"></div></section>
 <section><h2>เปลือกอาคาร</h2><div class="g" id="f2"></div></section>
 <section><h2>ภายในห้องและอากาศภายนอก</h2><div class="g" id="f3"></div></section>
@@ -55,10 +57,12 @@ small{color:var(--mut)}
 <section><h2>ความเร็วลมในท่อที่แนะนำ (m/s) อาคารทั่วไป</h2><div class="w"><table><tr><th>ตำแหน่ง</th><th>ต้องการเงียบ</th><th>สำนักงาน</th><th>โรงงาน</th></tr><tr><td>ท่อเมน</td><td>4–6</td><td>6–8</td><td>8–11</td></tr><tr><td>ท่อแยก</td><td>3–4</td><td>4–6</td><td>5–8</td></tr><tr><td>ท่อเข้าหัวจ่าย</td><td>2–3</td><td>2.5–4</td><td>4–5</td></tr><tr><td>ท่อลมกลับ</td><td>3–5</td><td>4–6</td><td>6–9</td></tr></table></div></section>
 <section><h2>ค่า U ของผนังและหลังคา (ค่าโดยประมาณ)</h2><div class="w"><table id="ut"></table></div></section>
 <section><h2>Linear slot diffuser 3/4″ จากแคตตาล็อก FLOTHRU</h2><small>หัวตารางคือปริมาณลม (<span id="stu"></span>)</small><div class="w"><table id="st"></table></div></section>
+<section><h2>Performance Data Komfort Flow (หน่วยตามแคตตาล็อก)</h2><div class="w" style="max-height:420px;overflow:auto"><table id="kft"></table></div></section>
 <section><h2>การใช้งานหัวจ่ายแต่ละแบบ</h2><div class="w"><table id="use"></table></div></section>
 </div>
 <p><small>ใช้สำหรับออกแบบเบื้องต้น วิธีโหลดเป็น CLTD/SCL แบบย่อ ไม่ใช่ RTS หรือ Heat Balance เต็มรูปแบบ ค่า CLTD, SCL, K และพื้นที่ลมผ่านเป็นค่าประมาณ ต้องตรวจกับ ASHRAE Handbook และแคตตาล็อกผู้ผลิต (throw, NC, pressure drop) ก่อนใช้จริง</small></p>
 </main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 let cur="si";
@@ -93,7 +97,7 @@ lb:["Linear bar grille",rect(.6),3,[2.5,3,3.5],"จ่ายจากพื้�
 rg:["Return air grille",rect(.75),0,[2,2.5,3],"ลมกลับ"],
 ex:["Exhaust grille",rect(.7),0,[2.5,3,3.5],"ดูดระบายอากาศ ห้องน้ำ ห้องเก็บของ"],
 dl:["Door / Transfer louver",rect(.5),0,[1,1.5,2],"ถ่ายเทลมผ่านประตูหรือผนัง"]};
-fields("f5",[["type","ชนิด",Object.entries(T).map(([k,t])=>[k,t[0]])],["tq","ปริมาณลมรวม (L/s)",1000],["n","จำนวนหัว",6],["slots","จำนวน slot",[[0,"อัตโนมัติ"],...[1,2,3,4,5,6,7,8].map(i=>[i,i+" slot"])]],["slen","ความยาวต่อหัว (m)",1.2],["way","ทิศทางจ่ายลม",[[1,"1 ทาง"],[2,"2 ทาง"]]],["nc","ระดับเสียงเป้าหมาย",[[1,"NC 35 (สำนักงาน)"],[0,"NC 30 (เงียบ)"],[2,"NC 40 (ร้านค้า/โรงงาน)"]]],["need","ระยะ throw ที่ต้องการ (m)",2.5],["vt","ความเร็วปลาย (m/s)",[[0.25,"0.25"],[0.5,"0.5"]]]]);
+fields("f5",[["type","ชนิด",Object.entries(T).map(([k,t])=>[k,t[0]])],["tq","ปริมาณลมรวม (L/s)",1000],["n","จำนวนหัว",6],["mount","ติดตั้ง (throw)",[[0,"ฝ้าเพดาน"],[1,"พื้น"]]],["slots","จำนวน slot",[[0,"อัตโนมัติ"],...[1,2,3,4,5,6,7,8].map(i=>[i,i+" slot"])]],["slen","ความยาวต่อหัว (m)",1.2],["way","ทิศทางจ่ายลม",[[1,"1 ทาง"],[2,"2 ทาง"]]],["nc","ระดับเสียงเป้าหมาย",[[1,"NC 35 (สำนักงาน)"],[0,"NC 30 (เงียบ)"],[2,"NC 40 (ร้านค้า/โรงงาน)"]]],["need","ระยะ throw ที่ต้องการ (m)",2.5],["vt","ความเร็วปลาย (m/s)",[[0.25,"0.25"],[0.5,"0.5"]]]]);
 $("use").innerHTML="<tr><th>ชนิด</th><th style='text-align:left'>เหมาะกับ</th></tr>"+Object.values(T).map(t=>`<tr><td>${t[0]}</td><td style="text-align:left;white-space:normal">${t[4]}</td></tr>`).join("");
 
 let supply=0;
@@ -145,7 +149,46 @@ const r={n,sp:I(0),tp:I(1),th:[I(w,0),I(w,1)],nc:I(4)};r.q=r.nc<=nc+.5;r.t=need>
 const ok=rows.filter(r=>!r.out),pick=want?rows[want-1]:ok.find(r=>r.q&&r.t)||ok.find(r=>r.q);
 $("r3").innerHTML=`<div class="big">${pick&&!pick.out?`Linear slot ${pick.n} slot × ${f(V("slen")*(cur=="ip"?3.28084:1),2)} ${u[2]} × ${heads} หัว`:"อยู่นอกตาราง ให้ปรับจำนวนหัว ความยาว หรือจำนวน slot"}</div><p>ลมต่อความยาว ${perL(x)} ${u[0]} · NC เป้าหมาย ${nc}</p><div class="w"><table><tr><th>Slot</th><th>SP ${u[1]}</th><th>TP ${u[1]}</th><th>Throw ${u[2]}</th><th>NC</th><th>ผล</th></tr>${rows.map(r=>`<tr class="${r==pick?"pick":""}"><td>${r.n} slot</td>${r.out?`<td colspan="5">${r.out}</td>`:`<td>${inw(r.sp)}</td><td>${inw(r.tp)}</td><td>${ft(r.th)}</td><td>${f(r.nc)}</td><td class="${r.q&&r.t?"ok":"bad"}">${!r.q?"เสียงดัง":!r.t?"throw ไม่ตรง":"ผ่าน"}</td>`}</tr>`).join("")}</table></div><small>อ้างอิงแคตตาล็อก FLOTHRU Linear Slot Diffuser 3/4″ (Horizontal throw, supply) ค่าระหว่างจุดคิดแบบเชิงเส้น</small>`}
 function slotRef(){const u=pu();$("st").innerHTML=SL.map((d,i)=>{const n=i+1,row=(t,c)=>`<tr><td>${t}</td>${c.map(v=>`<td>${v}</td>`).join("")}</tr>`;return`<tr><th>${n} slot (Ak ${(n*.025).toFixed(3)} ft²/ft)</th>${d[0].map((_,j)=>`<th>${perL(n*(20+5*j))}</th>`).join("")}</tr>`+row("SP "+u[1],d[0].map(c=>inw(c[0])))+row("TP "+u[1],d[1].map(c=>inw(c[0])))+row("Throw 1 ทาง "+u[2],d[2].map(ft))+row("Throw 2 ทาง "+u[2],d[3].map(ft))+row("NC",d[4].map(c=>c[0]))}).join("");$("stu").textContent=u[0]}
-function outlet(){const isSl=$("type").value=="sl";for(const[k,s]of[["slots",1],["slen",1],["way",1],["vt",0]])$(k).parentNode.hidden=isSl!=!!s;if(isSl)return slotSel();const[name,sizes,K,lim]=T[V("type")],q=V("tq")/1000/(Math.max(1,Math.round(V("n")))),vmax=lim[V("nc")],need=V("need");
+/* Komfort Flow Architectural Series: [ขนาด, CFM, NC, ความดัน in.wg, throw ft] */
+const R=s=>s.split(" ").map(c=>c=="-"?0:c.includes("-")?c.split("-").map(Number):+c);
+const jd=(s,c,p,n,t)=>[s+"″",R(c),R(n),R(p),R(t)];
+const lb=(sp,d)=>d.map(([s,c,n,t])=>[s+"″",R(c),R(n),R(sp),R(t)]);
+const area=(V,nc,p,list)=>list.split(";").map(r=>{const[s,a,n]=r.split(":"),v=R(V),m=R(n||nc);return[s,v.map(x=>Math.round(x*a)),[...Array(v.length-m.length).fill(0),...m],R(p),null]});
+const KF={
+k4:{n:"4-PFR Four Way T-Bar",S:[jd("12","236 314 393 471 550 628 785 942 1100",".023 .041 .064 .093 .126 .165 .258 .371 .505","- 15 22 28 33 37 45 51 56","6 8 10 12 14 15 16 18 19")]},
+kj:{n:"JD Jet Diffuser",S:[
+jd(6,"135 203 271 339 406 474 542",".076 .171 .303 .474 .683 .929 1.214","- 19 28 35 40 45 50","15 17 20 23 25 27 29"),
+jd(8,"196 294 392 490 588 685 783",".056 .127 .226 .353 .508 .691 .903","- 17 25 31 36 40 44","17 21 25 27 30 32 34"),
+jd(10,"267 401 535 668 802 936 1070",".037 .084 .149 .232 .334 .455 .594","- - 18 25 30 35 39","20 25 29 32 35 38 41"),
+jd(12,"350 525 700 875 1050 1225 1400",".033 .075 .132 .207 .298 .406 .53","- 11 16 26 31 35 39","23 28 33 36 40 43 47"),
+jd(16,"548 823 1097 1371 1645 1919 2194",".022 .052 .092 .118 .215 .293 .362","- 11 17 28 33 36 40","29 35 40 44 48 52 55"),
+jd(18,"665 997 1329 1662 1994 2326 2658",".022 .051 .090 .114 .211 .292 .359","- 12 18 30 34 37 41","30 38 42 48 50 54 59"),
+jd(20,"792 1187 1583 1979 2375 2771 3166",".021 .050 .088 .113 .209 .291 .357","- 12 20 32 35 40 42","32 40 45 51 54 56 62")]},
+k0:{n:"LBG Linear Bar 0°",ft:1,S:lb(".01 .022 .04 .063 .089 .121 .159 .202 .25",[
+[1.5,"12 18 24 30 36 42 48 54 60","- - - - 18 24 28 31 34","1-4 2-7 4-9 7-12 9-13 11-16 12-17 14-19 16-21"],
+[2,"20 29 39 49 59 69 79 89 98","- - - - 21 25 29 33 36","1-5 4-9 7-11 9-14 11-16 14-19 16-21 17-22 19-25"],
+[3,"38 57 76 95 113 132 151 170 190","- - - 20 25 30 33 36 40","2-7 7-11 10-14 13-17 16-21 19-24 22-27 24-31 26-34"],
+[4,"54 81 108 135 162 189 216 243 270","- - - 21 26 31 34 38 41","3-8 9-13 13-17 16-21 20-25 23-28 25-30 28-35 31-38"],
+[5,"72 108 144 180 216 252 289 324 360","- - 17 23 28 33 37 40 43","4-10 10-14 15-19 18-22 22-27 25-31 27-33 30-37 34-41"],
+[6,"90 135 180 225 270 314 360 404 450","- - 17 24 30 34 38 41 45","5-11 10-16 15-20 19-24 23-29 25-33 29-35 31-40 36-44"]])},
+k15:{n:"LBG Linear Bar 15°",ft:1,S:lb(".01 .026 .048 .076 .107 .145 .191 .242 .3",[
+[1.5,"13 19 26 32 39 45 51 58 64","- - 19 25 31 36 40 43 46","1-4 3-7 5-10 7-12 9-14 11-16 13-18 15-20 16-22"],
+[2,"19 29 39 48 58 67 77 87 96","- - 16 23 29 33 37 41 44","1-5 4-8 7-11 9-14 12-17 14-19 16-22 18-23 19-25"],
+[3,"34 51 68 85 102 119 136 152 170","- - 16 23 29 34 38 41 45","2-6 6-10 10-14 13-17 16-20 19-24 21-27 24-30 25-33"],
+[4,"50 75 100 125 150 175 200 225 250","- - 19 25 31 35 40 44 47","3-8 9-13 13-17 16-20 20-24 22-28 25-30 27-35 30-37"],
+[5,"66 99 132 165 198 231 264 297 330","- - 20 27 33 38 42 46 48","4-11 10-15 14-18 18-22 21-29 24-30 27-32 30-35 32-38"],
+[6,"84 126 168 210 252 294 336 378 420","- - 22 29 35 40 43 47 50","5-12 10-16 15-21 19-24 23-28 25-31 28-34 31-37 35-41"]])},
+kp:{n:"PFR Perforated (Return)",S:area("200 300 400 500 600 700 800 900 1000","- - - 20 25 29 33 36 39",".019 .043 .076 .118 .171 .232 .303 .384 .474","6x5:.15;6x6:.18;7x6:.22;10x5:.26;14x4:.30;10x6:.34;8x8:.39;10x8:.46;16x6:.52;10x10:.60;12x10:.69;14x10:.81;12x12:.90;14x12:1.07;14x14:1.18;16x14:1.34;16x16:1.60;18x16:1.80;18x18:2.08;20x18:2.45;22x20:2.78;24x20:3.11;24x24:3.61;28x24:4.29;30x24:4.65;36x24:5.58;30x30:6.25")},
+ke:{n:"EGC Egg Crate (Return)",S:area("300 400 500 600 700 800 1000 1200 1400 1500","",".013 .021 .034 .047 .066 .085 .132 .192 .26 .298","6x5:.15:22 29 35 36;6x6:.18:20 27 36 39;7x6:.22:25 30 35 37;8x6:.26:16 25 32 37 40;14x4:.30:17 23 32 38 39;10x6:.34:18 26 33 38 40;8x8:.39:15 25 32 38 40;10x8:.46:20 28 34 38 40;16x6:.52:20 28 34 31 42;10x10:.60:20 28 35 40 43;12x10:.69:20 27 33 40 44;14x10:.81:20 29 36 42 44;12x12:.90:16 20 30 31 42 45;14x12:1.07:17 22 x 37 43 45;14x14:1.18:16 23 30 37 44 45;16x14:1.34:19 22 33 39 45 45;16x16:1.60:19 23 32 38 45 47;18x16:1.80:19 24 32 39 45 48;18x18:2.08:19 24 33 38 44 46;20x18:2.45:20 23 32 38 44 47;22x20:2.78:21 23 31 39 45 46;24x20:3.11:20 25 33 40 47 50;24x24:3.61:22 27 35 42 48 50;28x24:4.29:13 19 25 31 42 48 51;30x24:4.65:17 23 28 36 43 49 50;36x24:5.58:17 23 29 37 44 49 52;30x30:6.25:18 24 29 37 44 50 52")}};
+$("type").insertAdjacentHTML("afterbegin",Object.entries(KF).map(([k,p])=>`<option value="${k}">Komfort Flow ${p.n}</option>`).join(""));
+function kfSel(p){const heads=Math.max(1,Math.round(V("n"))),x=V("tq")*2.11888/heads/(p.ft?V("slen")*3.28084||1:1),nc=[30,35,40][V("nc")],need=V("need")*3.28084,u=pu(),fl=+V("mount");
+const rows=p.S.map(([s,c,n,pr,th])=>{const last=c.length-1;if(x<c[0]||x>c[last])return{s,out:x<c[0]?"ลมน้อยกว่าตาราง":"ลมเกินตาราง"};
+let i=0;while(i<last-1&&x>c[i+1])i++;const t=(x-c[i])/(c[i+1]-c[i]),I=a=>a[i]+(a[i+1]-a[i])*t;
+const h=th&&I(th.map(v=>Array.isArray(v)?v[fl]:v)),r={s,nc:I(n),pr:I(pr),h};r.q=r.nc<=nc+.5;r.t=!th||(h>=.7*need&&h<=1.3*need);return r});
+const pick=rows.find(r=>!r.out&&r.q&&r.t)||rows.find(r=>!r.out&&r.q);
+$("r3").innerHTML=`<div class="big">${pick?`${p.n} ${pick.s} × ${heads} หัว`:"ไม่มีขนาดที่ผ่าน ให้ปรับจำนวนหัว"}</div><p>ลม ${p.ft?perL(x)+" "+u[0]:f(cur=="ip"?x:x/2.11888)+(cur=="ip"?" CFM":" L/s")+" ต่อหัว"} · NC เป้าหมาย ${nc}</p><div class="w"><table><tr><th>ขนาด (นิ้ว)</th><th>NC</th><th>ความดัน ${u[1]}</th><th>Throw ${u[2]}</th><th>ผล</th></tr>${rows.map(r=>`<tr class="${r==pick?"pick":""}"><td>${r.s}</td>${r.out?`<td colspan="4">${r.out}</td>`:`<td>${isNaN(r.nc)?"?":r.nc<15?"<15":f(r.nc)}</td><td>${inw(r.pr)}</td><td>${r.h==null?"-":ft([r.h])}</td><td class="${r.q&&r.t?"ok":"bad"}">${isNaN(r.nc)?"ไม่มีค่า NC":!r.q?"เสียงดัง":!r.t?"throw ไม่ตรง":"ผ่าน"}</td>`}</tr>`).join("")}</table></div><small>อ้างอิง Komfort Flow Architectural Series ค่าระหว่างจุดคิดแบบเชิงเส้น</small>`}
+$("kft").innerHTML=Object.values(KF).map(p=>p.S.map(([s,c,n,pr,th])=>{const row=(t,a)=>`<tr><td>${t}</td>${a.map(v=>`<td>${v}</td>`).join("")}</tr>`;return`<tr><th>${p.n} ${s}</th></tr>`+row(p.ft?"CFM/ft":"CFM",c)+row("NC",n.map(v=>v===0?"-":isNaN(v)?"?":v))+row("in.wg",pr)+(th?row("Throw ft",th.map(v=>Array.isArray(v)?v.join("/"):v)):"")}).join("")).join("");
+function outlet(){const kf=KF[$("type").value],hide=(k,h)=>$(k).parentNode.hidden=h;hide("mount",!(kf&&kf.ft));if(kf){for(const k of["slots","way","vt"])hide(k,true);hide("slen",!kf.ft);return kfSel(kf)}const isSl=$("type").value=="sl";for(const[k,s]of[["slots",1],["slen",1],["way",1],["vt",0]])$(k).parentNode.hidden=isSl!=!!s;if(isSl)return slotSel();const[name,sizes,K,lim]=T[V("type")],q=V("tq")/1000/(Math.max(1,Math.round(V("n")))),vmax=lim[V("nc")],need=V("need");
 let pick;const rows=sizes.map(([s,a])=>{const v=q/a,x=K?K*q/(+V("vt")*Math.sqrt(a)):0;
 const vo=v<=vmax,to=!K||(x>=.7*need&&x<=1.3*need);return{s,a,v,x,vo,to}});
 const good=rows.filter(r=>r.vo&&r.to).sort((a,b)=>a.a-b.a);
@@ -153,6 +196,14 @@ pick=good[0]||rows.filter(r=>r.vo).sort((a,b)=>K?Math.abs(a.x-need)-Math.abs(b.x
 $("r3").innerHTML=`<div class="big">${pick?name+" "+nom(pick.s):"ไม่มีขนาดที่ผ่าน ให้เพิ่มจำนวนหัว"}</div><p>ลมต่อหัว ${O(q*1000,"L/s")} ${un("L/s")} · ความเร็วสูงสุด ${O(vmax,"m/s",cur=="ip"?0:2)} ${un("m/s")}${pick&&!pick.to?' · <span class="bad">throw ไม่ตรงเป้า ลองปรับจำนวนหัว</span>':''}</p>
 <div class="w"><table><tr><th>ขนาด</th><th>${un("m/s")}</th>${K?`<th>Throw ${un("m")}</th>`:""}<th>ผล</th></tr>${rows.map(r=>`<tr class="${r==pick?"pick":""}"><td>${nom(r.s)}</td><td>${O(r.v,"m/s",cur=="ip"?0:2)}</td>${K?`<td>${O(r.x,"m",1)}</td>`:""}<td class="${r.vo&&r.to?"ok":"bad"}">${!r.vo?"เสียงดัง":!r.to?(r.x>need?"ลมไกลเกิน":"ลมไม่ถึง"):"ผ่าน"}</td></tr>`).join("")}</table></div>`}
 
+C["BTU/h·m²"]=[.092903,"BTU/h·ft²"];
+fields("f0",[["qt","ประเภทห้อง",[[0,"กำหนดเอง"],[700,"ห้องนอน"],[800,"ห้องนั่งเล่น"],[900,"สำนักงาน"],[1100,"ร้านค้า"],[1300,"ร้านอาหาร"],[1500,"ห้องประชุม (คนหนาแน่น)"]]],["qa","พื้นที่ (m²)",100],["rate","ค่าโหลด (BTU/h·m²)",1000]]);
+let q0=0;
+function quick(){const b=V("qa")*V("rate"),tr=b/12000;q0=tr*400/2.11888;
+$("r0").innerHTML=`<p class="big">${f(b)} BTU/h = ${f(tr,2)} TR = ${f(b/3412,2)} kW</p><p>ลมจ่ายโดยประมาณ ${O(q0,"L/s")} ${un("L/s")} (คิดที่ 400 CFM/TR)</p>`}
+$("qt").addEventListener("input",()=>{const v=+$("qt").value;if(v)$("rate").value=+conv(v,"BTU/h·m²").toPrecision(4)});
+$("rate").addEventListener("input",()=>$("qt").value=0);
+$("send0").onclick=()=>{if(q0>0){$("q").value=$("tq").value=Math.round(conv(q0,"L/s"));run();location.hash="duct"}};
 const inputs=[...document.querySelectorAll("input,select")];
 for(const[k,u]of[["wm","uw"],["rm","ur"]]){$(k).addEventListener("input",()=>{const m=M[k][$(k).value];if(m[1])$(u).value=+conv(m[1],"W/m²K").toPrecision(4)});$(u).addEventListener("input",()=>$(k).value=0)}
 for(const k of["pl","sec"])$(k).addEventListener("input",()=>{$("vel").value=+conv(P[$("pl").value][$("sec").value],"m/s").toPrecision(4);$("m").value="v"});
@@ -171,12 +222,27 @@ keep.forEach(([e,si])=>{e.value=+conv(si,e.dataset.u).toPrecision(4);e.dataset.s
 try{const s=JSON.parse(localStorage.getItem("hvac"))||{};if(s.unit=="ip")cur="ip";inputs.forEach(e=>{if(e.id in s)e.value=s[e.id]})}catch(e){}
 label();
 $("unit").addEventListener("input",()=>{setUnit($("unit").value);run()});
-function run(){load();duct();outlet();try{localStorage.setItem("hvac",JSON.stringify(Object.fromEntries(inputs.map(e=>[e.id,e.value]))))}catch(e){}}
+function run(){quick();load();duct();outlet();try{localStorage.setItem("hvac",JSON.stringify(Object.fromEntries(inputs.map(e=>[e.id,e.value]))))}catch(e){}}
 document.addEventListener("input",e=>{if(e.target.id!="unit")run()});
 $("send").onclick=()=>{if(supply>0){$("q").value=$("tq").value=Math.round(conv(supply,"L/s"));run();location.hash="duct"}};
 function tab(){const h=["load","duct","outlet","ref"].includes(location.hash.slice(1))?location.hash.slice(1):"load";
 document.querySelectorAll("nav a").forEach(a=>{const on=a.hash=="#"+h;a.className=on?"on":"";$(a.hash.slice(1)).hidden=!on})}
 addEventListener("hashchange",tab);tab();run();
+
+const txt=e=>e.textContent.replace(/\s+/g," ").trim();
+const num=t=>/^-?(\d{1,3}(,\d{3})+|\d+)?(\.\d+)?$/.test(t)&&t?+t.replace(/,/g,""):t;
+function sheet(wb,name,id){const rows=[[name],["ระบบหน่วย",cur=="ip"?"Imperial":"SI"],[]];
+document.querySelectorAll(`#${id} label`).forEach(l=>{if(l.hidden)return;const e=l.querySelector("input,select");rows.push([txt(l.querySelector("span")),e.tagName=="SELECT"?e.options[e.selectedIndex].text:num(e.value)])});
+rows.push([]);
+const walk=el=>{for(const c of el.children){if(c.tagName=="TABLE"){for(const r of c.rows)rows.push([...r.cells].map(x=>num(txt(x))));rows.push([])}else if(c.classList.contains("w"))walk(c);else if(txt(c))rows.push([txt(c)])}};
+if(id=="load")walk($("r0"));walk($({load:"r1",duct:"r2",outlet:"r3"}[id]));
+const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[{wch:44},...Array(8).fill({wch:16})];XLSX.utils.book_append_sheet(wb,ws,name)}
+$("xl").onclick=async()=>{const msg=t=>$("xlm").textContent=t;
+try{const wb=XLSX.utils.book_new();sheet(wb,"โหลดความเย็น","load");sheet(wb,"ท่อลม","duct");sheet(wb,"หัวจ่ายและกริล","outlet");
+const filename="HVAC-calculation.xlsx";
+if(window.claude&&window.claude.use){const d=await window.claude.use("downloads");if(!d){msg("มุมมองนี้ดาวน์โหลดไม่ได้");return}
+await d.save({filename,data:XLSX.write(wb,{type:"array",bookType:"xlsx"})})}else XLSX.writeFile(wb,filename);msg("สร้างไฟล์แล้ว")}
+catch(e){msg("ยังไม่ได้บันทึกไฟล์ ลองกดอีกครั้ง")}};
 </script>
 </body>
 </html>
